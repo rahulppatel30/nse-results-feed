@@ -1,0 +1,22 @@
+name: collect
+on:
+  schedule:
+    # UTC. Every half hour from 7:37 AM to 1:07 AM India time. A run that is still going makes the next one wait.
+    - cron: "7,37 2-19 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 collect.py --selftest
+          python3 collect.py --auto --push
