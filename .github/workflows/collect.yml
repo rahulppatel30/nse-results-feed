@@ -1,8 +1,8 @@
 name: collect
 on:
   schedule:
-    # UTC. Every half hour from 7:37 AM to 1:07 AM India time. In results season a run looks for 170 minutes and the next one waits, so there is no gap even when GitHub starts late.
-    - cron: "7,37 2-19 * * *"
+    # UTC. Every 15 minutes from 7:37 AM to 1:22 AM India time; GitHub skips about half of them. In results season a run looks for 170 minutes and the next one waits, so there is no gap even when GitHub starts late.
+    - cron: "7,22,37,52 2-19 * * *"
   workflow_dispatch:
 permissions:
   contents: write

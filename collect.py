@@ -3,7 +3,7 @@
 NSE's public feed shows only the last 20 filings, so older ones disappear from it. This script looks at the feed,
 reads the figures of every new filing and adds one line per filing to data/results_YYYY-MM.csv (month of the filing).
   python collect.py                 one look
-  python collect.py --minutes 50    look every 4 minutes for 50 minutes
+  python collect.py --minutes 50    look every 4 minutes (every minute in a results season) for 50 minutes
   python collect.py --auto          one look, or almost 3 hours of looks in the busy weeks of a results season
   python collect.py --selftest      no network
 data/other.txt   filings read but without quarterly figures (half-year files and similar)
@@ -167,10 +167,11 @@ def main():
     while True:
         try: n, saved, left, gap = look(data); good += 1; print(f"{now():%H:%M} feed {n}, saved {saved}, waiting {left}{', GAP' if gap else ''}", flush=True)
         except Exception as e: bad += 1; print(f"{now():%H:%M} feed not read: {type(e).__name__} {str(e)[:100]}", flush=True)
-        last = time.time() + 240 > end
+        wait = 60 if busy(now()) else 240      # on result days more than 20 filings can arrive within minutes
+        last = time.time() + wait > end
         if a.push and good and not push(data, force=last) and last: sys.exit(1)
         if last: break
-        time.sleep(240)
+        time.sleep(wait)
     sys.exit(0 if good else 1)
 
 
