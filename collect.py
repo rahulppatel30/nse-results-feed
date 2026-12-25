@@ -4,7 +4,7 @@ NSE's public feed shows only the last 20 filings, so older ones disappear from i
 reads the figures of every new filing and adds one line per filing to data/results_YYYY-MM.csv (month of the filing).
   python collect.py                 one look
   python collect.py --minutes 50    look every 4 minutes for 50 minutes
-  python collect.py --auto          one look, or 50 minutes of looks in the busy weeks of a results season
+  python collect.py --auto          one look, or almost 3 hours of looks in the busy weeks of a results season
   python collect.py --selftest      no network
 data/other.txt   filings read but without quarterly figures (half-year files and similar)
 data/todo.csv    filings that could not be downloaded yet; tried again on every look, for 10 days
@@ -163,7 +163,7 @@ def main():
     a = argparse.ArgumentParser(); a.add_argument("--minutes", type=float, default=0); a.add_argument("--auto", action="store_true")
     a.add_argument("--push", action="store_true"); a.add_argument("--selftest", action="store_true"); a = a.parse_args()
     if a.selftest: sys.exit(0 if selftest() else 1)
-    data = Path(__file__).resolve().parent / "data"; end = time.time() + 60 * (50 if a.auto and busy(now()) else a.minutes); good = bad = 0
+    data = Path(__file__).resolve().parent / "data"; end = time.time() + 60 * (170 if a.auto and busy(now()) else a.minutes); good = bad = 0
     while True:
         try: n, saved, left, gap = look(data); good += 1; print(f"{now():%H:%M} feed {n}, saved {saved}, waiting {left}{', GAP' if gap else ''}", flush=True)
         except Exception as e: bad += 1; print(f"{now():%H:%M} feed not read: {type(e).__name__} {str(e)[:100]}", flush=True)
