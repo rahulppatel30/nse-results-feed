@@ -113,6 +113,18 @@ def look(data, fetch=get):
 def git(*a): return subprocess.run(["git", *a], capture_output=True, text=True)
 
 
+def hours_since_good(data):
+    try: return (now() - dt.datetime.strptime(json.loads((data / "status.json").read_text())["last_look"], "%Y-%m-%d %H:%M").replace(tzinfo=IST)).total_seconds() / 3600
+    except Exception: return 999.
+
+
+def plan(is_busy, auto, minutes, streak, age):
+    """-> (minutes to go on looking, stop now?). NSE sometimes refuses one GitHub machine (403) and answers the next one, so a
+    machine that got no answer for 12 minutes stops, and the run that is waiting starts on another machine."""
+    if not auto: return minutes, False
+    return (170 if is_busy else 12 if streak else 0), streak > 0 and age >= 12
+
+
 def push(data, force):
     """commit when something was collected, or (force) to renew the time in status.json"""
     changed = bool(git("status", "--porcelain", "--", "data").stdout.strip())
@@ -155,6 +167,11 @@ def selftest():
     try: get("https://example.com/x"); T.append(("other hosts refused", False))
     except ValueError: T.append(("other hosts refused", True))
     T.append(("busy weeks", busy(dt.date(2027, 1, 20)) and not busy(dt.date(2026, 12, 24))))
+    T.append(("off season: one look, 12 minutes when refused", plan(False, True, 0, 0, 0) == (0, False) and plan(False, True, 0, 1, 0) == (12, False) and plan(False, True, 0, 4, 12) == (12, True)))
+    T.append(("results season: a refused machine stops after 12 minutes", plan(True, True, 0, 0, 0) == (170, False) and plan(True, True, 0, 5, 5) == (170, False) and plan(True, True, 0, 12, 12) == (170, True)))
+    with tempfile.TemporaryDirectory() as t:
+        D = Path(t); x = hours_since_good(D); (D / "status.json").write_text(json.dumps(dict(last_look=f"{now() - dt.timedelta(hours=3):%Y-%m-%d %H:%M}")))
+        T.append(("hours since the last good look", x > 12 and 2.9 < hours_since_good(D) < 3.1))
     for n, ok in T: print("PASS" if ok else "FAIL", n)
     print(f"{sum(ok for _, ok in T)}/{len(T)}"); return all(ok for _, ok in T)
 
@@ -163,16 +180,20 @@ def main():
     a = argparse.ArgumentParser(); a.add_argument("--minutes", type=float, default=0); a.add_argument("--auto", action="store_true")
     a.add_argument("--push", action="store_true"); a.add_argument("--selftest", action="store_true"); a = a.parse_args()
     if a.selftest: sys.exit(0 if selftest() else 1)
-    data = Path(__file__).resolve().parent / "data"; end = time.time() + 60 * (170 if a.auto and busy(now()) else a.minutes); good = bad = 0
+    data = Path(__file__).resolve().parent / "data"; begin = ok = time.time(); good = bad = streak = 0
     while True:
-        try: n, saved, left, gap = look(data); good += 1; print(f"{now():%H:%M} feed {n}, saved {saved}, waiting {left}{', GAP' if gap else ''}", flush=True)
-        except Exception as e: bad += 1; print(f"{now():%H:%M} feed not read: {type(e).__name__} {str(e)[:100]}", flush=True)
+        try: n, saved, left, gap = look(data); good += 1; streak = 0; ok = time.time(); print(f"{now():%H:%M} feed {n}, saved {saved}, waiting {left}{', GAP' if gap else ''}", flush=True)
+        except Exception as e: bad += 1; streak += 1; print(f"{now():%H:%M} feed not read: {type(e).__name__} {str(e)[:100]}", flush=True)
         wait = 60 if busy(now()) else 240      # on result days more than 20 filings can arrive within minutes
-        last = time.time() + wait > end
+        go_on, stop = plan(busy(now()), a.auto, a.minutes, streak, (time.time() - ok) / 60)
+        last = stop or time.time() + wait > begin + 60 * go_on + 5
         if a.push and good and not push(data, force=last) and last: sys.exit(1)
         if last: break
         time.sleep(wait)
-    sys.exit(0 if good else 1)
+    if good: sys.exit(0)
+    age = hours_since_good(data)      # one refused machine is only a warning; a failure means nothing was read for 12 hours
+    print(f"::{'error' if age > 12 else 'warning'}::NSE gave no answer to this machine; last good look {age:.1f} hours ago", flush=True)
+    sys.exit(1 if age > 12 else 0)
 
 
 if __name__ == "__main__": main()
